@@ -1,0 +1,73 @@
+{
+  "_readme": "One entry per map. 'callouts' maps a clock hour (\"1\"-\"12\") to a short label shown at that hour. Leave a map's callouts empty and the clock still shows. 'aliases' are extra spellings the OCR might read. Contributions welcome - see CONTRIBUTING.md.",
+  "maps": [
+    {"realm": "The MacMillan Estate", "name": "Coal Tower", "callouts": {}},
+    {"realm": "The MacMillan Estate", "name": "Groaning Storehouse", "callouts": {}},
+    {"realm": "The MacMillan Estate", "name": "Ironworks of Misery", "callouts": {}},
+    {"realm": "The MacMillan Estate", "name": "Shelter Woods", "callouts": {}},
+    {"realm": "The MacMillan Estate", "name": "Suffocation Pit", "callouts": {}},
+
+    {"realm": "Autohaven Wreckers", "name": "Azarov's Resting Place", "callouts": {}},
+    {"realm": "Autohaven Wreckers", "name": "Blood Lodge", "callouts": {}},
+    {"realm": "Autohaven Wreckers", "name": "Gas Heaven", "callouts": {}},
+    {"realm": "Autohaven Wreckers", "name": "Wreckers' Yard", "callouts": {}},
+    {"realm": "Autohaven Wreckers", "name": "Wretched Shop", "callouts": {}},
+
+    {"realm": "Coldwind Farm", "name": "Fractured Cowshed", "callouts": {}},
+    {"realm": "Coldwind Farm", "name": "Rancid Abattoir", "callouts": {}},
+    {"realm": "Coldwind Farm", "name": "Rotten Fields", "callouts": {}},
+    {"realm": "Coldwind Farm", "name": "The Thompson House", "callouts": {}},
+    {"realm": "Coldwind Farm", "name": "Torment Creek", "callouts": {}},
+
+    {"realm": "Crotus Prenn Asylum", "name": "Disturbed Ward", "callouts": {}},
+    {"realm": "Crotus Prenn Asylum", "name": "Father Campbell's Chapel", "callouts": {}},
+
+    {"realm": "Haddonfield", "name": "Lampkin Lane", "callouts": {}},
+
+    {"realm": "Backwater Swamp", "name": "The Pale Rose", "callouts": {}},
+    {"realm": "Backwater Swamp", "name": "Grim Pantry", "callouts": {}},
+
+    {"realm": "Léry's Memorial Institute", "name": "Treatment Theatre", "callouts": {}},
+
+    {"realm": "Red Forest", "name": "Mother's Dwelling", "callouts": {}},
+    {"realm": "Red Forest", "name": "The Temple of Purgation", "callouts": {}},
+
+    {"realm": "Springwood", "name": "Badham Preschool", "callouts": {}},
+
+    {"realm": "Gideon Meat Plant", "name": "The Game", "callouts": {}},
+
+    {"realm": "Yamaoka Estate", "name": "Family Residence", "callouts": {}},
+    {"realm": "Yamaoka Estate", "name": "Sanctum of Wrath", "callouts": {}},
+
+    {"realm": "Ormond", "name": "Mount Ormond Resort", "callouts": {}},
+    {"realm": "Ormond", "name": "Ormond Lake Mine", "callouts": {}},
+
+    {"realm": "Hawkins National Laboratory", "name": "The Underground Complex", "callouts": {}},
+
+    {"realm": "Grave of Glenvale", "name": "Dead Dawg Saloon", "callouts": {}},
+
+    {"realm": "Silent Hill", "name": "Midwich Elementary School", "callouts": {}},
+
+    {"realm": "Raccoon City", "name": "Raccoon City Police Station", "callouts": {}},
+    {"realm": "Raccoon City", "name": "Raccoon City Police Station East Wing", "callouts": {}},
+    {"realm": "Raccoon City", "name": "Raccoon City Police Station West Wing", "callouts": {}},
+
+    {"realm": "Forsaken Boneyard", "name": "Eyrie of Crows", "callouts": {}},
+    {"realm": "Forsaken Boneyard", "name": "Dead Sands", "callouts": {}},
+
+    {"realm": "Withered Isle", "name": "Garden of Joy", "callouts": {}},
+    {"realm": "Withered Isle", "name": "Greenville Square", "callouts": {}},
+    {"realm": "Withered Isle", "name": "Freddy Fazbear's Pizza", "callouts": {}},
+    {"realm": "Withered Isle", "name": "Fallen Refuge", "callouts": {}},
+
+    {"realm": "The Decimated Borgo", "name": "The Shattered Square", "callouts": {}},
+    {"realm": "The Decimated Borgo", "name": "Forgotten Ruins", "callouts": {}},
+
+    {"realm": "Dvarka Deepwood", "name": "Toba Landing", "callouts": {}},
+    {"realm": "Dvarka Deepwood", "name": "Nostromo Wreckage", "callouts": {}},
+
+    {"realm": "Sleepless District", "name": "Trickster's Delusion", "callouts": {}},
+
+    {"realm": "The Subdivisions", "name": "Hartshorne Mall", "callouts": {}}
+  ]
+}
