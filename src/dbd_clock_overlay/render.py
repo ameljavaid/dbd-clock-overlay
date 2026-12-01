@@ -18,13 +18,13 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 SS = 4  # supersampling factor
 
 THEME = {
-    "card": (16, 17, 22, 236),
+    "card": (8, 8, 10, 236),
     "card_edge": (255, 255, 255, 22),
     "text": (240, 241, 245, 255),
     "muted": (150, 154, 168, 255),
-    "map_fill_top": (78, 92, 128, 255),
-    "map_fill_bottom": (58, 68, 100, 255),
-    "map_edge": (168, 190, 214, 255),
+    "map_fill_top": (70, 70, 74, 255),
+    "map_fill_bottom": (48, 48, 52, 255),
+    "map_edge": (200, 200, 205, 255),
     "block_line": (255, 255, 255, 34),
     "block_num": (255, 255, 255, 70),
     "clock": (255, 255, 255, 120),

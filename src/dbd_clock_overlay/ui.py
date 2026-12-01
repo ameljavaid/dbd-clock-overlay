@@ -91,6 +91,7 @@ class Overlay:
         root.configure(bg=KEY)
         if sys.platform == "win32":
             root.attributes("-transparentcolor", KEY)
+        root.attributes("-alpha", float(cfg.get("opacity", 0.8)))
         self.canvas = tk.Canvas(root, width=self.W, height=self.H, bg=KEY, highlightthickness=0)
         self.canvas.pack()
         root.update_idletasks()
@@ -177,6 +178,7 @@ class Overlay:
         self.menu_open = True
         self.dim.withdraw()
         set_click_through(self.root, False)
+        self.root.attributes("-alpha", 1.0)  # menu solid and readable
         self._build_menu()
         self.redraw()
         self.root.focus_force()
@@ -189,6 +191,7 @@ class Overlay:
             self.menu_frame.destroy()
             self.menu_frame = None
         set_click_through(self.root, True)
+        self.root.attributes("-alpha", float(self.cfg.get("opacity", 0.8)))
         self.actions["save"]()
         self.redraw()
         restore_foreground(self._prev_fg)
@@ -277,6 +280,12 @@ class Overlay:
         # tools
         tf = tk.Frame(f, bg=BG)
         tf.grid(row=r, column=0, columnspan=8, sticky="we", pady=(16, 0), padx=6)
+        self._label(tf, "Overlay opacity", 9, fg=MUTED).pack(side="left")
+        op = tk.Scale(tf, from_=30, to=100, orient="horizontal", length=110, bg=BG, fg=FG, troughcolor=BG2,
+                      highlightthickness=0, bd=0, font=("Segoe UI", 7),
+                      command=lambda v: self.cfg.__setitem__("opacity", int(v) / 100))
+        op.set(int(float(self.cfg.get("opacity", 0.8)) * 100))
+        op.pack(side="left", padx=(4, 14))
         self._button(tf, "Save calibration screenshot", self.actions["calibrate"]).pack(side="left")
         self._button(tf, "Reset layout", self._reset_layout).pack(side="left", padx=8)
         self._button(tf, "Open data folder", lambda: os.startfile(str(app_dir())) if sys.platform == "win32"
