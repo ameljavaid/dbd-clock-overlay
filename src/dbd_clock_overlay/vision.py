@@ -164,3 +164,51 @@ class FlashDetector:
             self.active = False
         self.prev = level
         return self.active
+
+
+# ---------- DBD-specific screen tests (calibrated on 1080p screenshots) ----------
+
+def looks_like_perk(img: np.ndarray) -> bool:
+    """A perk icon has white artwork on a coloured diamond. Empty slots and the
+    killer's hidden red bar have no white pixels."""
+    if img.size == 0:
+        return False
+    c = img[..., :3].astype(np.int16)
+    white = ((c[..., 0] > 200) & (c[..., 1] > 200) & (c[..., 2] > 200)).mean()
+    return bool(white >= 0.02)
+
+
+def is_own_row(probe: np.ndarray) -> bool:
+    """Your own row on the TAB screen has a gold/olive tint (red clearly above blue)."""
+    if probe.size == 0:
+        return False
+    r, g, b = probe[..., :3].reshape(-1, 3).mean(axis=0)
+    return bool(r - b > 12 and g - b > 8)
+
+
+def parse_player_line(text: str) -> tuple[str, str]:
+    """'HINAKO SHIMIZU ame 32 ms' -> ('Hinako Shimizu', 'ame').
+    Character names are shown in capitals, then the player's name, then ping."""
+    import re
+
+    line = text.strip().splitlines()[0] if text.strip() else ""
+    line = re.sub(r"\b\d+\s*ms\b.*$", "", line).strip()
+    line = re.sub(r"^[^A-Za-z0-9]+", "", line)  # stray icon glyphs
+    words = line.split()
+    caps = []
+    for w in words:
+        if any(ch.isalpha() for ch in w) and w.upper() == w:
+            caps.append(w)
+        else:
+            break
+    character = " ".join(caps).replace("...", "").strip().title()
+    player = " ".join(words[len(caps):]).strip()
+    return character, player or character
+
+
+def hook_bar_fraction(img: np.ndarray) -> float:
+    """Share of dark-red pixels in the timer bar the HUD draws under a hooked survivor's name."""
+    if img.size == 0:
+        return 0.0
+    c = img[..., :3].astype(np.int16)
+    return float(((c[..., 0] > 60) & (c[..., 0] > c[..., 1] * 3) & (c[..., 0] > c[..., 2] * 3)).mean())

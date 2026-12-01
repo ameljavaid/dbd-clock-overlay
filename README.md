@@ -6,20 +6,20 @@ A free, open-source Windows overlay for **Dead by Daylight**. It works like the 
 
 | Panel | What it does | Default |
 |---|---|---|
-| **Map Clock** | Clock-callout face for the map you're on, top right like a GTA/COD minimap. Detects the map from the loading screen. | **On** |
-| **Teammate Perks** | Press TAB once in a match: it reads the player list and shows each player's perks next to their name, for the rest of the match. | **On** |
+| **Map Clock** | A top-down map of the match you're in, top right like a GTA/COD minimap: soft outline, numbered tiles and clock callouts. It detects the map from the loading screen or TAB, and can hide itself when you play killer. | **On** |
+| **Teammate Perks** | Press TAB once in a match: it reads the player list and shows each teammate's perks beside their name in the HUD, for the rest of the match. | **On** |
 | Chaos Shuffle | Shows your own random perks with names and short summaries. | Off |
-| HUD Assist | Bold outlines and labels on survivor portraits: **HOOKED**, **DOWN**, **CAGED**. | Off |
+| HUD Assist | Bold coloured rings and labels on survivor portraits. Hooked is detected automatically; **DOWN**, **CAGED** and **INJURED** use examples you capture. | Off |
 | Sound Captions | Subtitles for game sounds, e.g. `[GUN COCKS] ▶`, with left/right direction. For deaf and hard-of-hearing players. | Off |
 | Flash Dimmer | Softens sudden white-out flashes (light sensitivity). | Off |
 
-Turn panels on or off with `"enabled"` in `config.json`.
+Turn panels on or off in the **Shift + =** menu.
 
 ## How it works, and what it never does
 
 - It draws one **transparent, click-through window** over your screen.
 - It **reads screen pixels** (and, for captions, the **sound your speakers play**). It recognises text with Windows' built-in OCR and compares images with ones saved on your own PC.
-- It **never** reads or writes game memory, injects anything, hooks DirectX, sends keypresses, or changes game files. It only listens for the TAB key to know when to read the player list.
+- It **never** reads or writes game memory, injects anything, hooks DirectX, sends keypresses, or changes game files. It watches the keyboard only to see your menu hotkey and when you press TAB. Your keys still reach the game exactly as typed.
 - It only shows information that's already on your screen or coming out of your speakers.
 
 **Use at your own risk.** This tool isn't approved or whitelisted by Behaviour. Their rules forbid third-party tools that give an unfair advantage unless they're whitelisted, so no one can promise you won't be banned.
@@ -32,19 +32,22 @@ Turn panels on or off with `"enabled"` in `config.json`.
 
 Requires Windows 10 or 11 with an OCR language installed. English is installed by default on English Windows.
 
-## Hotkeys
+## The menu: **Shift + =**
 
-| Key | Action |
+Press **Shift + =** in game to open the overlay menu, like the Xbox Game Bar or Discord overlay. Press it again (or Esc) to close it and go back to the game.
+
+- **Drag** any panel to move it, and **scroll** over it to resize it. You can also use the Size slider.
+- **Lock** a panel so it can't be moved or resized by accident.
+- **On / Show** per panel, plus perk **detail level**: icons → + names → + summaries.
+- **Colours:** pick your own colours for the hooked/down/caged/injured outlines, captions and the clock.
+- **Hotkeys:** click *Change* and press a new combo. A combo always needs Shift, Ctrl or Alt, so it can't be hit by accident mid-game.
+- **Map:** auto-detect, or pick one manually.
+
+| Default key | Action |
 |---|---|
-| F8 | Show / hide **all** panels |
-| Alt+1 … Alt+6 | Show / hide one panel (Clock, Team Perks, Chaos Shuffle, HUD Assist, Captions, Flash Dimmer) |
-| Ctrl+F7 | **Edit mode**: drag panels where you want them, then press Ctrl+F7 again to save |
-| F7 | Save a calibration screenshot (see [CALIBRATION](docs/CALIBRATION.md)) |
-| Alt+P | Perk detail: 1 = icons, 2 = icons + names, 3 = icons + names + summaries |
-| Alt+C | Clear perks read this match |
-| F9 / F10 | Next / previous map (manual) |
-| Ctrl+F8 | Pause / resume map auto-detect |
-| Ctrl+Shift+F8 | Quit |
+| **Shift + =** | Open / close the menu |
+| **Shift + -** | Hide / show all panels |
+| TAB (the game's own key) | The overlay reads the player list while it's open |
 
 ## Set-up guides
 
@@ -68,6 +71,12 @@ python -m dbd_clock_overlay --selftest
 ```
 
 Pushing a `v*` tag builds `DBDClockOverlay.exe` and attaches it to the release.
+
+## Credits
+
+- **Clock callout system:** the community standard popularised by CompDBD. We use their convention; we didn't invent it.
+- **Map shapes:** our own simplified outlines, measured from each map's published size and outline on the [Dead by Daylight Wiki](https://deadbydaylight.fandom.com) (CC BY-SA).
+- No game files, artwork or other people's images are included.
 
 ## Support the project
 

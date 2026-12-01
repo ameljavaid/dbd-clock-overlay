@@ -45,6 +45,14 @@ class Worker(threading.Thread):
 
 # ---------------- map ----------------
 
+END_MARKERS = ("BLOODPOINTS EARNED", "MATCH SCOREBOARD", "ONLINE SURVIVOR RANK", "ONLINE KILLER RANK")
+
+
+def is_match_end(text: str) -> bool:
+    """The post-match screens (bloodpoints, rank, scoreboard) end the match."""
+    t = normalise(text)
+    return any(normalise(m) in t for m in END_MARKERS)
+
 class MapWorker(Worker):
     def __init__(self, events, cfg, maps: list[MapInfo]) -> None:
         super().__init__(events, cfg)
@@ -65,7 +73,12 @@ class MapWorker(Worker):
                 continue
             try:
                 img = screen.grab_fraction(md["region"]) if md["region"] else screen.grab()
-                found = match_map(ocr.read(img), self.maps)
+                text = ocr.read(img)
+                if is_match_end(text):
+                    self.last, self.pending = None, None
+                    self.emit("match_end")
+                    continue
+                found = match_map(text, self.maps)
             except Exception as e:  # noqa: BLE001
                 self.error(str(e))
                 continue
@@ -79,7 +92,7 @@ class MapWorker(Worker):
                 self.emit("map", found)
 
 
-# ---------------- perks ----------------
+# ---------------- perks (TAB screen) ----------------
 
 @dataclass
 class PerkSlot:
@@ -90,8 +103,10 @@ class PerkSlot:
 
 @dataclass
 class PlayerRow:
-    name: str
+    name: str            # player (account) name, e.g. "Arthyar ;0"
     perks: list[PerkSlot] = field(default_factory=list)
+    character: str = ""
+    is_you: bool = False
 
 
 class PerkReader:
@@ -107,8 +122,10 @@ class PerkReader:
         self.lib = vision.TemplateLibrary(self.folder)
         self._unknown_pool: list[np.ndarray] = []
 
-    def read(self, crop: np.ndarray) -> PerkSlot | None:
-        if vision.is_blank(crop):
+    def read(self, crop: np.ndarray, require_white: bool = True) -> PerkSlot | None:
+        if require_white and not vision.looks_like_perk(crop):
+            return None
+        if not require_white and vision.is_blank(crop):
             return None
         m = self.lib.match(crop)
         if m.name is None and self.learn:
@@ -116,12 +133,58 @@ class PerkReader:
         return PerkSlot(m.name, crop, m.score)
 
 
-class TeammatePerksWorker(Worker):
-    """Waits for a TAB press, then reads the player list once (name + 4 perk icons per row)."""
+def read_scoreboard(frame: np.ndarray, regions: dict, reader: PerkReader, ocr) -> list[PlayerRow]:
+    spec = regions["scoreboard"]
+    rows: list[PlayerRow] = []
+    for i, row in enumerate(vision.scoreboard_boxes(spec)):
+        slots = [s for s in (reader.read(vision.crop(frame, b)) for b in row["perks"]) if s]
+        if not slots:
+            continue
+        probe = spec["own_row_probe"]
+        probe = [probe[0], probe[1] + i * spec["row_step"], probe[2], probe[3]]
+        character, player = "", f"Player {i + 1}"
+        if ocr is not None:
+            try:
+                character, player = vision.parse_player_line(ocr.read(vision.crop(frame, row["name"])))
+                player = player or f"Player {i + 1}"
+            except Exception:  # noqa: BLE001
+                pass
+        rows.append(PlayerRow(player, slots, character, vision.is_own_row(vision.crop(frame, probe))))
+    return rows
 
-    def __init__(self, events, cfg) -> None:
+
+def assign_to_hud(rows: list[PlayerRow], hud_names: list[str]) -> list[PlayerRow | None]:
+    """Line up TAB rows with the HUD survivor list (row 0 of the HUD is you).
+    Uses names when OCR found them; otherwise keeps TAB order."""
+    from .maps import normalise as n
+
+    mates = [r for r in rows if not r.is_you]
+    out: list[PlayerRow | None] = [None] * len(hud_names)
+    left = list(mates)
+    for idx, hud in enumerate(hud_names):
+        if idx == 0 or not hud.strip():
+            continue
+        key = n(hud)
+        for r in left:
+            rk = n(r.name)
+            if rk and (rk in key or key in rk or key.split(" ")[0] == rk.split(" ")[0]):
+                out[idx] = r
+                left.remove(r)
+                break
+    for idx in range(1, len(out)):  # anything unmatched: fill in order
+        if out[idx] is None and left:
+            out[idx] = left.pop(0)
+    return out
+
+
+class TabWorker(Worker):
+    """On a TAB press: reads every survivor's perks, your own row and the map name,
+    then lines teammates up with the names in the in-match HUD."""
+
+    def __init__(self, events, cfg, maps: list[MapInfo]) -> None:
         super().__init__(events, cfg)
         self.trigger = threading.Event()
+        self.maps = maps
 
     def run(self) -> None:
         from .sources import Ocr, Screen
@@ -136,7 +199,7 @@ class TeammatePerksWorker(Worker):
             ocr = None
         pcfg = self.cfg["panels"]["teammate_perks"]
         reader = PerkReader(pcfg["learn_unknown_icons"])
-        layout = vision.scoreboard_boxes(self.cfg["regions"]["scoreboard"])
+        regions = self.cfg["regions"]
         while not self.stop_flag.is_set():
             if not self.trigger.wait(0.5):
                 continue
@@ -146,64 +209,56 @@ class TeammatePerksWorker(Worker):
             reader.reload()
             time.sleep(pcfg["read_delay_ms"] / 1000)
             best: list[PlayerRow] = []
+            frame = None
             for _ in range(3):  # a few frames; keep the read that found the most perks
-                frame = screen.grab()
-                rows = self._read(frame, layout, reader, ocr)
+                f = screen.grab()
+                rows = read_scoreboard(f, regions, reader, None)
                 if sum(len(r.perks) for r in rows) > sum(len(r.perks) for r in best):
-                    best = rows
-                time.sleep(0.15)
-            if best:
-                self.emit("teammates", best)
-            else:
-                self.emit("status", "Perks: nothing read - is the player list open? (F7 saves a calibration shot)")
-
-    @staticmethod
-    def _read(frame, layout, reader: PerkReader, ocr) -> list[PlayerRow]:
-        rows = []
-        for i, row in enumerate(layout):
-            slots = [s for s in (reader.read(vision.crop(frame, b)) for b in row["perks"]) if s]
-            if not slots:
-                continue
-            name = ""
+                    best, frame = rows, f
+                time.sleep(0.12)
+            if not best or frame is None:
+                continue  # TAB pressed somewhere else (lobby, chat) - ignore quietly
+            best = read_scoreboard(frame, regions, reader, ocr)  # names only on the best frame
             if ocr is not None:
                 try:
-                    name = ocr.read(vision.crop(frame, row["name"])).strip().splitlines()[0]
+                    found = match_map(ocr.read(vision.crop(frame, regions["scoreboard_map"])), self.maps)
+                    if found:
+                        self.emit("map_tab", found)
                 except Exception:  # noqa: BLE001
-                    name = ""
-            rows.append(PlayerRow(name or f"Player {i + 1}", slots))
-        return rows
+                    pass
+            self.emit("teammates", best)
+            you = next((r for r in best if r.is_you), None)
+            # No highlighted survivor row means you're the killer this match.
+            self.emit("role", "survivor" if you else "killer")
+            if you:
+                self.emit("own_perks", you.perks)
+            if ocr is not None:
+                self._match_hud(screen, ocr, best)
 
-
-class OwnPerksWorker(Worker):
-    """Chaos Shuffle: reads your own four perks from the in-match HUD."""
-
-    def run(self) -> None:
-        from .sources import Screen
-
-        try:
-            screen = Screen(self.cfg["monitor"])
-        except Exception as e:  # noqa: BLE001
-            return self.error(f"screen unavailable ({e})")
-        reader = PerkReader(learn=True)
-        last_names: list | None = None
-        interval = self.cfg["panels"]["chaos_shuffle"]["interval_seconds"]
-        while self.sleep(interval):
-            if self.paused.is_set():
-                continue
+    def _match_hud(self, screen, ocr, rows: list[PlayerRow]) -> None:
+        boxes = vision.stacked_boxes(self.cfg["regions"]["hud_names"])
+        for _ in range(12):  # wait for TAB to close, then read the HUD names
+            if self.stop_flag.wait(0.7) or self.trigger.is_set():
+                return
             frame = screen.grab()
-            slots = [reader.read(vision.crop(frame, b)) for b in self.cfg["regions"]["own_perks"]]
-            slots = [s for s in slots if s]
-            names = [s.name for s in slots]
-            if slots and names != last_names:
-                last_names = names
-                self.emit("own_perks", slots)
+            names = []
+            for b in boxes:
+                try:
+                    names.append(ocr.read(vision.crop(frame, b)).strip().splitlines()[0])
+                except Exception:  # noqa: BLE001
+                    names.append("")
+            if sum(1 for x in names[1:] if x) >= 1:
+                self.emit("hud_rows", assign_to_hud(rows, names))
+                return
+        self.emit("hud_rows", assign_to_hud(rows, [""] * len(boxes)))
 
 
 # ---------------- HUD assist ----------------
 
 class HudWorker(Worker):
-    """Compares each survivor portrait with the player's own captured examples
-    (hud_templates/<state>/*.png, e.g. hooked, dying, caged) and reports states."""
+    """Watches the survivor list in the HUD. Hooked is spotted from the red timer bar
+    under a name (no set-up needed). Other states use the player's own captured
+    examples in hud_templates/<state>/*.png (dying, caged, injured)."""
 
     def run(self) -> None:
         from .sources import Screen
@@ -213,22 +268,29 @@ class HudWorker(Worker):
         except Exception as e:  # noqa: BLE001
             return self.error(f"screen unavailable ({e})")
         pcfg = self.cfg["panels"]["hud_assist"]
+        regions = self.cfg["regions"]
         folder = data_dir("hud_templates")
-        for state in ("hooked", "dying", "caged", "injured"):
+        for state in ("dying", "caged", "injured"):
             (folder / state).mkdir(exist_ok=True)
-        boxes = vision.stacked_boxes(self.cfg["regions"]["hud_portraits"])
+        portraits = vision.stacked_boxes(regions["hud_portraits"])
+        bars = vision.stacked_boxes(regions["hud_status_bar"])
         lib = vision.TemplateLibrary(folder, use_subfolders=True)
-        if not len(lib):
-            self.emit("status", "HUD assist: no examples yet - see docs/CALIBRATION.md")
         last = None
         while self.sleep(pcfg["interval_seconds"]):
-            if self.paused.is_set() or not len(lib):
+            if self.paused.is_set():
                 continue
             frame = screen.grab()
-            states = [lib.match(vision.crop(frame, b), pcfg["match_threshold"]).name for b in boxes]
+            states = []
+            for p, b in zip(portraits, bars):
+                if vision.hook_bar_fraction(vision.crop(frame, b)) >= pcfg["hook_bar_threshold"]:
+                    states.append("hooked")
+                elif len(lib):
+                    states.append(lib.match(vision.crop(frame, p), pcfg["match_threshold"]).name)
+                else:
+                    states.append(None)
             if states != last:
                 last = states
-                self.emit("hud", list(zip(boxes, states)))
+                self.emit("hud", list(zip(portraits, states)))
 
 
 # ---------------- flash dimmer ----------------

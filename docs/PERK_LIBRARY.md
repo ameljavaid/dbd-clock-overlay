@@ -2,7 +2,7 @@
 
 The repo doesn't ship game artwork, so the overlay learns perk icons from your own screen.
 
-1. Play with **Team Perks** on (it's on by default) and press **TAB** in matches.
+1. Play with **Teammate Perks** on (it's on by default) and press **TAB** in matches. Every survivor's perks are read, including yours.
 2. Any icon it doesn't recognise is saved to `perk_library/_unknown/`.
 3. Move each icon up into `perk_library/` and **rename it to the perk's name**, e.g. `Dead Hard.png`. Repeats are skipped automatically.
 4. From then on, that perk is recognised by name. Changes are picked up the next time you press TAB.

@@ -14,50 +14,49 @@ DEFAULTS: dict = {
     "monitor": 1,
     "colours": {"ring": "#c9c9c9", "accent": "#ff4d4d", "text": "#ffffff",
                 "panel_bg": "#141414", "hooked": "#ffd400", "dying": "#ff3b3b",
-                "caption": "#ffffff"},
+                "caged": "#ffd400", "injured": "#ff8c00", "caption": "#ffffff"},
+    # Hotkeys are lists of key names. Change them in the overlay menu.
     "hotkeys": {
-        "toggle_all": "<f8>",
-        "edit_mode": "<ctrl>+<f7>",
-        "calibration_capture": "<f7>",
-        "next_map": "<f9>",
-        "previous_map": "<f10>",
-        "toggle_map_detect": "<ctrl>+<f8>",
-        "cycle_perk_detail": "<alt>+p",
-        "clear_perks": "<alt>+c",
-        "quit": "<ctrl>+<shift>+<f8>",
-        "toggle_clock": "<alt>+1",
-        "toggle_teammate_perks": "<alt>+2",
-        "toggle_chaos_shuffle": "<alt>+3",
-        "toggle_hud_assist": "<alt>+4",
-        "toggle_captions": "<alt>+5",
-        "toggle_flash_dimmer": "<alt>+6",
+        "open_menu": ["shift", "="],
+        "toggle_all": ["shift", "-"],
     },
-    "map_detect": {"interval_seconds": 2.0, "confirm_scans": 2, "region": None},
+    "map_detect": {"enabled": True, "interval_seconds": 2.0, "confirm_scans": 2, "region": None},
     "panels": {
-        # enabled = the feature runs at all; visible = shown right now (hotkeys flip this)
-        "clock": {"enabled": True, "visible": True, "x": None, "y": 20, "size": 240, "opacity_note": ""},
-        "teammate_perks": {"enabled": True, "visible": True, "x": 20, "y": 260,
-                           "detail": 2, "icon_size": 40, "row_spacing": 74, "read_delay_ms": 350,
-                           "learn_unknown_icons": True},
-        "chaos_shuffle": {"enabled": False, "visible": True, "x": None, "y": None,
-                          "detail": 3, "icon_size": 44, "interval_seconds": 3.0},
+        # enabled = feature runs; visible = shown; locked = can't be dragged/resized; scale = size
+        "clock": {"enabled": True, "visible": True, "locked": False, "scale": 1.0,
+                  "x": None, "y": 20, "size": 260,
+                  "hide_as_killer": True, "show_numbers": True, "view": "basic"},
+        "teammate_perks": {"enabled": True, "visible": True, "locked": False, "scale": 1.0,
+                           "x": None, "y": None, "detail": 1, "icon_size": 40,
+                           "attach_to_hud": True, "show_my_perks": False,
+                           "read_delay_ms": 300, "learn_unknown_icons": True},
+        "chaos_shuffle": {"enabled": False, "visible": True, "locked": False, "scale": 1.0,
+                          "x": None, "y": None, "detail": 3, "icon_size": 44},
         "hud_assist": {"enabled": False, "visible": True, "interval_seconds": 0.4,
-                       "outline_width": 5, "match_threshold": 0.8},
-        "captions": {"enabled": False, "visible": True, "y_from_bottom": 220, "font_size": 20,
-                     "hold_seconds": 2.5, "threshold": 0.72, "mute_hint": True},
+                       "outline_width": 5, "match_threshold": 0.8, "hook_bar_threshold": 0.12},
+        "captions": {"enabled": False, "visible": True, "locked": False, "scale": 1.0,
+                     "x": None, "y": None, "font_size": 20, "hold_seconds": 2.5, "threshold": 0.72},
         "flash_dimmer": {"enabled": False, "visible": True, "strength": 0.6,
                          "trigger_brightness": 0.82, "jump": 0.3},
     },
+    # Calibrated from 1920x1080 screenshots at default HUD/UI scale; fractions work on any 16:9 screen.
     "regions": {
-        # TAB / pause screen player list. Row 1 boxes; later rows are offset by row_step.
-        "scoreboard": {"rows": 4, "row_step": 0.105,
-                       "name": [0.16, 0.30, 0.20, 0.04],
-                       "perk": [0.40, 0.285, 0.045, 0.08], "perk_step": 0.05, "perks_per_row": 4},
-        # Your own perks in the in-match HUD (bottom right), four boxes.
-        "own_perks": [[0.875, 0.80, 0.045, 0.08], [0.915, 0.74, 0.045, 0.08],
-                      [0.915, 0.86, 0.045, 0.08], [0.955, 0.80, 0.045, 0.08]],
-        # Survivor status portraits on the left of the in-match HUD.
-        "hud_portraits": {"rows": 4, "row_step": 0.085, "first": [0.02, 0.36, 0.05, 0.075]},
+        # TAB player list: 4 survivor rows (the killer row is skipped).
+        "scoreboard": {"rows": 4, "row_step": 0.10556,
+                       "name": [0.3948, 0.1694, 0.2708, 0.0333],
+                       "perk": [0.3745, 0.2111, 0.0271, 0.0500], "perk_step": 0.028125,
+                       "perks_per_row": 4,
+                       "own_row_probe": [0.3125, 0.1722, 0.0521, 0.0926]},
+        # Map name shown at the bottom of the TAB screen.
+        "scoreboard_map": [0.33, 0.80, 0.34, 0.045],
+        # Survivor list on the left of the in-match HUD (row 1 = you).
+        "hud_portraits": {"rows": 4, "row_step": 0.0815, "first": [0.0427, 0.3796, 0.0469, 0.0833]},
+        # Timer bar drawn under a hooked survivor's name.
+        "hud_status_bar": {"rows": 4, "row_step": 0.0815, "first": [0.0958, 0.4435, 0.0552, 0.0167]},
+        "hud_names": {"rows": 4, "row_step": 0.0815, "first": [0.0958, 0.4190, 0.1250, 0.0315]},
+        # Your own four perks, bottom right of the in-match HUD.
+        "own_perks": [[0.8760, 0.7194, 0.0500, 0.0889], [0.8406, 0.7843, 0.0500, 0.0889],
+                      [0.9125, 0.7843, 0.0500, 0.0889], [0.8760, 0.8491, 0.0500, 0.0889]],
     },
 }
 
