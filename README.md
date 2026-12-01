@@ -1,62 +1,61 @@
 # DBD Clock Overlay
 
-A small, free, open-source Windows overlay for **Dead by Daylight** that shows a clock-callout face for the map you're on. It works out which map you're on by reading the map name from your screen, so you can call "gen at 3, killer heading to 9" with your team using the same reference.
+A free, open-source Windows overlay for **Dead by Daylight**. It works like the Xbox Game Bar: transparent panels you can show, hide and move, with one key to turn them all on or off.
 
 > Fan-made and not affiliated with, endorsed by or sponsored by Behaviour Interactive.
 
-## How it works and why it doesn't touch the game
+| Panel | What it does | Default |
+|---|---|---|
+| **Map Clock** | Clock-callout face for the map you're on, top right like a GTA/COD minimap. Detects the map from the loading screen. | **On** |
+| **Teammate Perks** | Press TAB once in a match: it reads the player list and shows each player's perks next to their name, for the rest of the match. | **On** |
+| Chaos Shuffle | Shows your own random perks with names and short summaries. | Off |
+| HUD Assist | Bold outlines and labels on survivor portraits: **HOOKED**, **DOWN**, **CAGED**. | Off |
+| Sound Captions | Subtitles for game sounds, e.g. `[GUN COCKS] ▶`, with left/right direction. For deaf and hard-of-hearing players. | Off |
+| Flash Dimmer | Softens sudden white-out flashes (light sensitivity). | Off |
 
-- It draws a **separate transparent window** on top of your screen. Clicks pass straight through it.
-- Every couple of seconds it **takes a screenshot** and reads the text with **Windows' built-in OCR**. When it sees a known map name (on the loading screen or in the pause/TAB menu), it switches the clock to that map.
-- It **does not** read or write game memory, inject a DLL, hook DirectX, or modify any game files. As far as the game is concerned, it's the same kind of thing as a Discord or OBS window.
+Turn panels on or off with `"enabled"` in `config.json`.
 
-**Use at your own risk.** No third-party tool can promise anything about anti-cheat or Behaviour's terms of service. This tool is designed to stay entirely outside the game process.
+## How it works, and what it never does
+
+- It draws one **transparent, click-through window** over your screen.
+- It **reads screen pixels** (and, for captions, the **sound your speakers play**). It recognises text with Windows' built-in OCR and compares images with ones saved on your own PC.
+- It **never** reads or writes game memory, injects anything, hooks DirectX, sends keypresses, or changes game files. It only listens for the TAB key to know when to read the player list.
+- It only shows information that's already on your screen or coming out of your speakers.
+
+**Use at your own risk.** This tool isn't approved or whitelisted by Behaviour. Their rules forbid third-party tools that give an unfair advantage unless they're whitelisted, so no one can promise you won't be banned.
 
 ## Install
 
-1. Download `DBDClockOverlay.exe` from the [Releases](../../releases) page.
-2. Set DBD to **Borderless/Windowed** mode. Overlays can't draw over exclusive fullscreen.
-3. Run the exe. A `config.json` appears next to it the first time.
+1. Download `DBDClockOverlay.exe` from [Releases](../../releases).
+2. Set DBD to **Borderless** or **Windowed**. Overlays can't draw over exclusive fullscreen.
+3. Run it. It creates `config.json`, `perk_library/`, `hud_templates/`, `sound_captions/` and `captures/` next to the exe.
 
-Requirements: Windows 10 or 11 with an OCR language installed. English is installed by default if Windows is in English. If you see "OCR unavailable", add a language pack under *Settings → Time & language → Language & region*.
+Requires Windows 10 or 11 with an OCR language installed. English is installed by default on English Windows.
 
 ## Hotkeys
 
 | Key | Action |
 |---|---|
-| F8 | Show / hide the overlay |
-| F9 / F10 | Next / previous map (manual override) |
-| Ctrl+F8 | Pause / resume auto-detect |
+| F8 | Show / hide **all** panels |
+| Alt+1 … Alt+6 | Show / hide one panel (Clock, Team Perks, Chaos Shuffle, HUD Assist, Captions, Flash Dimmer) |
+| Ctrl+F7 | **Edit mode**: drag panels where you want them, then press Ctrl+F7 again to save |
+| F7 | Save a calibration screenshot (see [CALIBRATION](docs/CALIBRATION.md)) |
+| Alt+P | Perk detail: 1 = icons, 2 = icons + names, 3 = icons + names + summaries |
+| Alt+C | Clear perks read this match |
+| F9 / F10 | Next / previous map (manual) |
+| Ctrl+F8 | Pause / resume map auto-detect |
 | Ctrl+Shift+F8 | Quit |
 
-You can change them in `config.json`.
+## Set-up guides
 
-## Settings (`config.json`)
+- [Perk library](docs/PERK_LIBRARY.md): how perks get named. This is a one-time job, and the app collects the icons for you.
+- [Calibration](docs/CALIBRATION.md): match the read areas to your resolution and HUD scale.
+- [Sound captions](docs/CAPTIONS.md): add sounds to caption.
+- [Accessibility roadmap](docs/ACCESSIBILITY.md)
 
-| Key | What it does |
-|---|---|
-| `x`, `y`, `size`, `opacity` | Position, size and transparency of the clock |
-| `ring_colour`, `accent_colour`, `text_colour` | Colours (hex) |
-| `scan_interval_seconds` | How often to read the screen (default 2) |
-| `monitor` | Which monitor to read (1 = primary) |
-| `scan_region` | Optional: only read part of the screen, as fractions, e.g. `{"left":0,"top":0.6,"width":0.5,"height":0.4}`. Faster and fewer false matches. |
-| `confirm_scans` | How many scans in a row must agree before switching (default 2) |
+## No game files in this repo
 
-## Callouts
-
-Each map can have short labels at clock positions, e.g. `"12": "Main"`, `"6": "Shack"`. To add your own **without editing the app**, create `callouts.json` next to the exe:
-
-```json
-{
-  "maps": [
-    { "name": "Coal Tower", "callouts": { "12": "Main", "6": "Shack" } }
-  ]
-}
-```
-
-Your file is merged on top of the built-in list. You can also add `"aliases"` if OCR keeps misreading a name.
-
-The built-in map list ships **without callouts filled in yet**. Please contribute your team's or the community's standard callouts. See [CONTRIBUTING.md](CONTRIBUTING.md).
+The repo contains **no game artwork, sounds or perk text**. Perk icons, HUD examples and sound clips all come from **your own screen and speakers** and stay on your PC. Perk summaries are written by contributors in their own words.
 
 ## Run from source
 
@@ -64,11 +63,12 @@ The built-in map list ships **without callouts filled in yet**. Please contribut
 python -m pip install -r requirements.txt
 set PYTHONPATH=src
 python -m dbd_clock_overlay
-python -m dbd_clock_overlay --demo "Coal Tower"   & rem preview without scanning
+python -m dbd_clock_overlay --demo "Coal Tower"
+python -m dbd_clock_overlay --selftest
 ```
 
-Build the exe with `build.bat`, or push a `v*` tag and GitHub Actions attaches `DBDClockOverlay.exe` to the release.
+Pushing a `v*` tag builds `DBDClockOverlay.exe` and attaches it to the release.
 
 ## License
 
-MIT
+MIT. Free forever, and nothing is locked behind payment.

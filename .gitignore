@@ -4,5 +4,9 @@ build/
 dist/
 *.spec
 config.json
+perk_library/
+hud_templates/
+sound_captions/
+captures/
 callouts.json
 .venv/
