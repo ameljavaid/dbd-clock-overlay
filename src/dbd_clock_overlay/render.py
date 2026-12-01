@@ -628,13 +628,15 @@ def render_callout_map(name: str | None, width: int = 300, variant: int = 0, sho
     dr = ImageDraw.Draw(big)
     num_f = font(max(6, int(19 * u)), True)
     word_f = font(max(5, int(9.5 * u)), True)
-    if show_buildings:
+    if show_buildings:              # Main, Shack and other landmarks: one soft square each, all the same size
         for kind, c0, r0, c1, r1 in d["buildings"]:
             x0, y0 = px(c0, r0)
             x1, y1 = px(c1, r1)
-            dr.rectangle((x0, y0, x1, y1), outline=(150, 150, 160, 255), width=max(1, int(u)))
-            dr.text(((x0 + x1) / 2, (y0 + y1) / 2), kind, fill=MINI["text"],
-                    font=font(int((21 if len(kind) == 1 else 10) * u), True), anchor="mm")
+            dr.rounded_rectangle((x0, y0, x1, y1), radius=(x1 - x0) * 0.24, fill=MINI["box"], outline=MINI["box_line"],
+                                 width=max(1, int(1.6 * u)))
+            n = len(kind)
+            size = 21 * u if n == 1 else 14 * u if n == 2 else (x1 - x0) * 0.84 / (0.62 * n)
+            dr.text(((x0 + x1) / 2, (y0 + y1) / 2), kind, fill=MINI["text"], font=font(max(5, int(size)), True), anchor="mm")
     for txt, x, y in d["words"]:
         if txt in ("S", "M") and not show_buildings:
             continue
