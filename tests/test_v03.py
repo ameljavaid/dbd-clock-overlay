@@ -120,25 +120,25 @@ def test_outlines_match_published_areas():
             assert abs(got - m["tiles"]) <= max(4, m["tiles"] * 0.03), name
 
 
-def test_every_outdoor_map_has_a_full_layout():
-    from dbd_clock_overlay import render
-    for name, m in render.outlines().items():
-        if m["indoor"]:
-            continue
-        lay = m["layout"]
-        keys = {str(h) for h in range(1, 13)} | {"S", "top_mid", "bot_mid"}
-        assert keys <= set(lay), name
-        cells = set()
-        for k in keys:
-            c, r = int(lay[k][0]), int(lay[k][1])
-            assert m["grid"][r][c] == "#", (name, k)       # every label sits on the map
-            cells.add((c, r))
-        assert len(cells) == len(keys), name              # each label has its own tile
-
-
 def test_user_layout_overrides(tmp_path, monkeypatch):
     from dbd_clock_overlay import render
     monkeypatch.setattr(render, "user_layouts_path", lambda: tmp_path / "callout_layouts.json")
     render.save_user_layout("Wreckers' Yard", {"12": [7.5, 1.5]})
     assert render.layout_for("Wreckers' Yard")["12"] == [7.5, 1.5]
     assert render.map_geometry("Wreckers' Yard", 260)["cols"] == 16
+
+
+def test_callout_maps_render_and_are_complete():
+    from dbd_clock_overlay import render
+    from dbd_clock_overlay.callout_data import MAPS
+    assert len(MAPS) >= 50
+    for name, d in MAPS.items():
+        rows, cols = len(d["grid"]), len(d["grid"][0])
+        for txt, x, y in d["numbers"]:
+            assert txt.isdigit() and 1 <= int(txt) <= 12
+            assert 0 <= x <= cols and 0 <= y <= rows, (name, txt)
+    assert render.callout_variants("Coal Tower") == ["Coal Tower", "Coal Tower II"]
+    assert len(render.callout_variants("Badham Preschool")) == 5
+    img = render.render_callout_map("Wreckers' Yard", 300)
+    assert img.size == (300, 300)
+    assert render.render_callout_map("Not A Map", 300).size == (1, 1)

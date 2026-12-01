@@ -42,6 +42,7 @@ Press **Shift + =** in game to open the overlay menu, like the Xbox Game Bar or 
 - **Colours:** pick your own colours for the hooked/down/caged/injured outlines, captions and the clock.
 - **Hotkeys:** click *Change* and press a new combo. A combo always needs Shift, Ctrl or Alt, so it can't be hit by accident mid-game.
 - **Map:** auto-detect, or pick one manually.
+- **Edit callouts:** tick *Edit callouts* and drag any number, S/M or Top/Bot Mid onto a tile. It snaps and saves to `callout_layouts.json`, and *Reset map* undoes it. Share good layouts as a pull request.
 
 | Default key | Action |
 |---|---|
@@ -74,7 +75,8 @@ Pushing a `v*` tag builds `DBDClockOverlay.exe` and attaches it to the release.
 
 ## Credits
 
-- **Clock callout system:** the community standard popularised by CompDBD. We use their convention; we didn't invent it.
+- **Clock callout system:** the community standard (12 sections around the map, M = main building, S = shack) popularised by CompDBD and Hens' community. Where each number sits on each map follows the widely used community callout maps at [hens333.com/callouts](https://hens333.com/callouts). Map shapes and sizes come from the map outlines on the [Dead by Daylight wiki](https://deadbydaylight.wiki.gg). The drawing style and the even 'clock face' spacing are our own, and none of their images are included.
+- **Maps with more than one version** (Coal Tower I/II, Badham Preschool I–V and so on): press **Shift + 0** to step to the next layout.
 - **Map shapes:** our own simplified outlines, measured from each map's published size and outline on the [Dead by Daylight Wiki](https://deadbydaylight.fandom.com) (CC BY-SA).
 - No game files, artwork or other people's images are included.
 

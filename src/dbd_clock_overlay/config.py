@@ -12,6 +12,7 @@ from .maps import app_dir
 # calibration screenshots, then adjust (see docs/CALIBRATION.md).
 DEFAULTS: dict = {
     "monitor": 1,
+    "opacity": 0.8,  # whole overlay; 1.0 = solid
     "colours": {"ring": "#c9c9c9", "accent": "#ff4d4d", "text": "#ffffff",
                 "panel_bg": "#141414", "hooked": "#ffd400", "dying": "#ff3b3b",
                 "caged": "#ffd400", "injured": "#ff8c00", "caption": "#ffffff"},
@@ -19,12 +20,13 @@ DEFAULTS: dict = {
     "hotkeys": {
         "open_menu": ["shift", "="],
         "toggle_all": ["shift", "-"],
+        "next_layout": ["shift", "0"],
     },
     "map_detect": {"enabled": True, "interval_seconds": 2.0, "confirm_scans": 2, "region": None},
     "panels": {
         # enabled = feature runs; visible = shown; locked = can't be dragged/resized; scale = size
         "clock": {"enabled": True, "visible": True, "locked": False, "scale": 1.0,
-                  "x": None, "y": 20, "size": 260,
+                  "x": None, "y": 20, "size": 300,
                   "hide_as_killer": True, "show_numbers": True, "view": "basic"},
         "teammate_perks": {"enabled": True, "visible": True, "locked": False, "scale": 1.0,
                            "x": None, "y": None, "detail": 1, "icon_size": 40,

@@ -120,6 +120,10 @@ class Overlay:
         self._drag_origin = (0, 0)
         self._last_pos: dict[str, tuple[int, int]] = {}
         self._card_cache: dict[str, tuple] = {}
+        self._clock_geo = None
+        self.edit_callouts = False
+        self._clock_variant: dict = {}      # map name -> which layout (Coal Tower / Coal Tower II ...)
+        self._callout_drag: str | None = None
         self.canvas.bind("<ButtonPress-1>", self._drag_start)
         self.canvas.bind("<B1-Motion>", self._drag_move)
         self.canvas.bind("<ButtonRelease-1>", self._drag_end)
@@ -138,6 +142,16 @@ class Overlay:
     def shown(self, name: str) -> bool:
         p = self.pcfg(name)
         return (self.all_visible or self.menu_open) and p["enabled"] and p["visible"]
+
+    def next_layout(self) -> None:
+        """Maps with more than one version (Coal Tower I/II, Badham I-V): step to the next one."""
+        from .render import callout_variants
+        m = self.state.get("map")
+        if not m or len(callout_variants(m.name)) < 2:
+            return
+        self._clock_variant[m.name] = (self._clock_variant.get(m.name, 0) + 1) % len(callout_variants(m.name))
+        self._card_cache.pop("clock", None)
+        self.redraw()
 
     def toggle_all(self) -> None:
         self.all_visible = not self.all_visible
@@ -266,7 +280,8 @@ class Overlay:
         r += 1
         hf = tk.Frame(f, bg=BG)
         hf.grid(row=r, column=0, columnspan=8, sticky="w", padx=6)
-        for key, text in (("open_menu", "Open this menu"), ("toggle_all", "Hide / show all panels")):
+        for key, text in (("open_menu", "Open this menu"), ("toggle_all", "Hide / show all panels"),
+                          ("next_layout", "Next map layout (I / II…)")):
             row = tk.Frame(hf, bg=BG)
             row.pack(anchor="w", pady=2)
             self._label(row, f"{text}:", 10, width=22, anchor="w").pack(side="left")
@@ -310,7 +325,16 @@ class Overlay:
                          font=("Segoe UI", 9), width=24)
             om["menu"].configure(bg=BG2, fg=FG)
             om.pack(side="left")
-            for key, txt in (("hide_as_killer", "Hide when I'm killer"), ("show_numbers", "Tile numbers")):
+            ev = tk.BooleanVar(value=self.edit_callouts)
+
+            def toggle_edit(v=ev):
+                self.edit_callouts = v.get()
+                self.redraw()
+            self._check(parent, ev, toggle_edit).pack(side="left", padx=(8, 0))
+            self._label(parent, "Edit callouts", 9).pack(side="left")
+            self._button(parent, "Reset map", self._reset_callouts).pack(side="left", padx=(6, 0))
+            self._button(parent, "Next layout (I / II…)", self.next_layout).pack(side="left", padx=(6, 0))
+            for key, txt in (("hide_as_killer", "Hide when I'm killer"), ("show_numbers", "Tile grid")):
                 v = tk.BooleanVar(value=p.get(key, True))
                 self._check(parent, v, lambda k=key, vv=v: self._set(name, k, vv.get())).pack(side="left",
                                                                                               padx=(8, 0))
@@ -363,8 +387,22 @@ class Overlay:
 
         self.actions["rebind"](key, done)
 
+    def _reset_callouts(self) -> None:
+        m = self.state["map"]
+        if not m:
+            return self.set_status("No map selected")
+        from .render import load_user_layouts, user_layouts_path
+        import json as _json
+        data = load_user_layouts()
+        data.pop(m.name, None)
+        user_layouts_path().write_text(_json.dumps(data, indent=1), encoding="utf-8")
+        self._card_cache.pop("clock", None)
+        self.set_status(f"{m.name}: callouts reset to default")
+
     def _set(self, name: str, key: str, value) -> None:
         self.pcfg(name)[key] = value
+        if name == "clock":
+            self._card_cache.pop("clock", None)
         self.redraw()
 
     def _set_enabled(self, name: str, on: bool) -> None:
@@ -438,19 +476,30 @@ class Overlay:
             return
         s = int(p["size"] * self.scale(name))
         m: MapInfo | None = self.state["map"]
+        from .render import callout_key
+        variant = self._clock_variant.get(m.name if m else None, 0)
+        new_style = callout_key(m.name if m else None, variant) is not None
         key = (m.name if m else None, s, p.get("show_numbers", True), self.cfg["colours"]["accent"],
-               tuple(sorted((m.callouts if m else {}).items())))
+               tuple(sorted((m.callouts if m else {}).items())), variant)
         if self._card_cache.get(name, (None,))[0] != key:
-            from .render import render_map, to_keyed
-            hexc = self.cfg["colours"]["accent"].lstrip("#")
-            accent = tuple(int(hexc[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
-            img = render_map(m.name if m else None, m.realm if m else "", m.callouts if m else {}, s,
-                             show_numbers=p.get("show_numbers", True), accent=accent)
+            from .render import render_callout_map, render_map, to_keyed
+            if new_style:
+                img = render_callout_map(m.name, s, variant=variant)
+            else:
+                hexc = self.cfg["colours"]["accent"].lstrip("#")
+                accent = tuple(int(hexc[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+                img = render_map(m.name if m else None, m.realm if m else "", m.callouts if m else {}, s,
+                                 show_numbers=p.get("show_numbers", True), accent=accent)
             self._card_cache[name] = (key, ImageTk.PhotoImage(to_keyed(img)), img.size)
         _, photo, (w, h) = self._card_cache[name]
         x, y = self._pos(name, (self.W - w - 20, 20))
         self.canvas.create_image(x, y, image=photo, anchor="nw", tags=self._tag(name))
         self._frame(name, x, y, x + w, y + h, bg=False)
+        from .render import map_geometry
+        self._clock_geo = (x, y, w, h, m.name if m else None, map_geometry(m.name if m else None, s))
+        if self.menu_open and self.edit_callouts:
+            self.canvas.create_text(x + w / 2, y + h + 12, text="Drag a number, S/M or Top/Bot Mid onto a tile",
+                                    fill="#ffd400", font=("Segoe UI", 9, "bold"), tags=self._tag(name))
 
     def _icon(self, rgb, size: int):
         img = ImageTk.PhotoImage(Image.fromarray(rgb).resize((size, size)))
@@ -595,7 +644,26 @@ class Overlay:
                         return n
         return None
 
+    def _tile_at(self, ex, ey):
+        if not self._clock_geo or not self._clock_geo[5]:
+            return None
+        x, y, w, h, name, g = self._clock_geo
+        if not (x <= ex <= x + w and y <= ey <= y + h):
+            return None
+        return name, g, (ex - x - g["ox"]) / g["tile"], (ey - y - g["oy"]) / g["tile"]
+
     def _drag_start(self, e) -> None:
+        if self.menu_open and self.edit_callouts:
+            hit = self._tile_at(e.x, e.y)
+            if hit:
+                from .render import layout_for
+                name, g, tx, ty = hit
+                lay = layout_for(name) or {}
+                best = min(lay.items(), key=lambda kv: (kv[1][0] - tx) ** 2 + (kv[1][1] - ty) ** 2, default=None)
+                if best and (best[1][0] - tx) ** 2 + (best[1][1] - ty) ** 2 < 1.6 ** 2:
+                    self._callout_drag = best[0]
+                    self.set_status(f"Moving {best[0].replace('_', ' ').upper()} - release on a tile")
+                return
         if self.menu_open:
             name = self._panel_at(e.x, e.y)
             if name:
@@ -610,6 +678,23 @@ class Overlay:
         self._drag = (name, e.x, e.y)
 
     def _drag_end(self, e) -> None:
+        if self._callout_drag:
+            key, self._callout_drag = self._callout_drag, None
+            hit = self._tile_at(e.x, e.y)
+            if hit:
+                from .render import load_user_layouts, save_user_layout
+                name, g, tx, ty = hit
+                c, r = int(tx), int(ty)
+                if 0 <= r < g["rows"] and 0 <= c < g["cols"] and g["grid"][r][c] == "#":
+                    lay = load_user_layouts().get(name, {})
+                    lay[key] = [(c // 2) * 2 + 1.0, (r // 2) * 2 + 1.0]
+                    save_user_layout(name, lay)
+                    self._card_cache.pop("clock", None)
+                    self.set_status(f"{key.replace('_', ' ').upper()} saved for {name}")
+                else:
+                    self.set_status("That spot is outside the map - try again")
+            self.redraw()
+            return
         if not self._drag:
             return
         name = self._drag[0]

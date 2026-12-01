@@ -136,7 +136,8 @@ def main() -> None:
 
     def bind_hotkeys() -> None:
         engine.bindings.clear()
-        for key, fn in (("open_menu", overlay.toggle_menu), ("toggle_all", overlay.toggle_all)):
+        for key, fn in (("open_menu", overlay.toggle_menu), ("toggle_all", overlay.toggle_all),
+                        ("next_layout", overlay.next_layout)):
             try:
                 engine.bind(key, parse(cfg["hotkeys"][key]), lambda f=fn: events.put(("call", f)))
             except Exception:  # noqa: BLE001
