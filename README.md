@@ -69,6 +69,11 @@ python -m dbd_clock_overlay --selftest
 
 Pushing a `v*` tag builds `DBDClockOverlay.exe` and attaches it to the release.
 
+## Support the project
+
+The overlay is **free and always will be**. Every feature is free for everyone, and donating doesn't unlock anything.
+If it helps you and you'd like to say thanks, you can [buy me a coffee on Ko-fi](https://ko-fi.com/e30ame) ☕
+
 ## License
 
-MIT. Free forever, and nothing is locked behind payment.
+MIT
