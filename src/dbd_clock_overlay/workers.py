@@ -227,6 +227,9 @@ class TabWorker(Worker):
                 except Exception:  # noqa: BLE001
                     pass
             self.emit("teammates", best)
+            # Put the perks beside the HUD names straight away (TAB order); the name match below refines it.
+            n_hud = self.cfg["regions"]["hud_names"].get("rows", 4)
+            self.emit("hud_rows", assign_to_hud(best, [""] * n_hud))
             you = next((r for r in best if r.is_you), None)
             # No highlighted survivor row means you're the killer this match.
             self.emit("role", "survivor" if you else "killer")
