@@ -152,7 +152,7 @@ def test_callout_variant_tag_and_floors():
     callout_data.MAPS["__floors_test__"] = dict(base, floors=[dict(base, label="UPPER"), dict(base, label="LOWER")])
     try:
         im = r.render_callout_map("__floors_test__", 300)
-        assert im.width == 300 and im.height > 300 and im.getbbox()     # two floors stack, panel grows taller
+        assert im.width == 300 and im.height <= 300 and im.getbbox()    # two floors stack inside the same box
     finally:
         del callout_data.MAPS["__floors_test__"]
 

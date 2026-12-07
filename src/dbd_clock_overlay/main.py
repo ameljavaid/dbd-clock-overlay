@@ -157,6 +157,23 @@ def main() -> None:
     else:
         overlay.set_status(f"Ready · {hotkey_label('open_menu')} opens the menu")
 
+    def new_game() -> None:
+        """Match over (or a new loading screen): forget this match's perks so the next TAB reads fresh."""
+        overlay.state.update(teammates=[], hud_rows=[], own_perks=[], hud=[], role=None, hud_final=False)
+        if "tab" in running:
+            running["tab"].locked = False
+
+    def watch_focus() -> None:
+        """Hide everything while another app is in front; show it again (same map, same perks) on return."""
+        from .sources import game_in_front
+        front = bool(args.demo) or game_in_front()
+        if front != overlay.state.get("game_front", True):
+            overlay.state["game_front"] = front
+            overlay.redraw()
+        root.after(400, watch_focus)
+
+    root.after(400, watch_focus)
+
     def pump() -> None:
         try:
             while True:
@@ -166,15 +183,31 @@ def main() -> None:
                         new_match = overlay.state["map"] is None or overlay.state["map"].name != val.name
                         overlay.state["map"] = val
                         if new_match and kind == "map":  # loading screen of a new match: old perks are stale
-                            overlay.state.update(teammates=[], hud_rows=[], own_perks=[])
+                            new_game()
                         overlay.redraw()
                 elif kind == "role":
-                    overlay.state["role"] = val
-                    overlay.redraw()
+                    if overlay.state.get("role") is None:
+                        overlay.state["role"] = val
+                        overlay.redraw()
                 elif kind == "match_end":
-                    overlay.state.update(teammates=[], hud_rows=[], own_perks=[], hud=[], role=None, map=None)
+                    new_game()
+                    overlay.state["map"] = None
                     overlay.redraw()
-                elif kind in ("teammates", "own_perks", "hud", "hud_rows"):
+                elif kind in ("teammates", "own_perks"):
+                    if not overlay.state.get(kind):      # read once per match, then left alone
+                        overlay.state[kind] = val
+                        if kind == "teammates" and val and "tab" in running:
+                            running["tab"].locked = True
+                        overlay.redraw()
+                elif kind == "hud_rows":
+                    if not overlay.state.get("hud_final"):
+                        overlay.state["hud_rows"] = val
+                        overlay.redraw()
+                elif kind == "hud_rows_final":
+                    if not overlay.state.get("hud_final"):
+                        overlay.state.update(hud_rows=val, hud_final=True)
+                        overlay.redraw()
+                elif kind == "hud":
                     overlay.state[kind] = val
                     overlay.redraw()
                 elif kind == "caption":

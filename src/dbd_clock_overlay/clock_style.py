@@ -323,6 +323,9 @@ def render_floors(lays: list, width: int = 300, panel: bool = True) -> Image.Ima
         bb = im.getbbox() or (0, 0, im.width, im.height)
         subs.append((lay.get("label", ""), im.crop(bb)))
     sc = min(1.0, (W - 2 * pad) / max(s.width for _, s in subs))
+    # keep the whole stack in the same square box as a one-floor map, so it doesn't cover the screen
+    room = W - 2 * pad - lab_h * len(subs) - gap * (len(subs) - 1)
+    sc = min(sc, room / max(1, sum(s.height for _, s in subs)))
     subs = [(l, s.resize((max(1, int(s.width * sc)), max(1, int(s.height * sc))), Image.LANCZOS)) for l, s in subs]
     H = int(pad * 2 + sum(lab_h + s.height for _, s in subs) + gap * (len(subs) - 1))
     out = Image.new("RGBA", (W, H), (0, 0, 0, 120 if panel else 0))

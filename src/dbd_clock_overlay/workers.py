@@ -55,7 +55,8 @@ class Worker(threading.Thread):
 
 # ---------------- map ----------------
 
-END_MARKERS = ("BLOODPOINTS EARNED", "MATCH SCOREBOARD", "ONLINE SURVIVOR RANK", "ONLINE KILLER RANK")
+END_MARKERS = ("BLOODPOINTS EARNED", "MATCH SCOREBOARD", "ONLINE SURVIVOR RANK", "ONLINE KILLER RANK",
+               "PLAY AS SURVIVOR", "PLAY AS KILLER")
 
 
 def is_match_end(text: str) -> bool:
@@ -77,10 +78,12 @@ class MapWorker(Worker):
             screen, ocr = Screen(self.cfg["monitor"]), Ocr()
         except Exception as e:  # noqa: BLE001
             return self.error(f"unavailable ({e})")
+        from .sources import game_in_front
+
         md = self.cfg["map_detect"]
         while self.sleep(md["interval_seconds"]):
-            if self.paused.is_set():
-                continue
+            if self.paused.is_set() or not game_in_front():
+                continue          # never read other apps (a browser or chat full of map names)
             try:
                 img = screen.grab_fraction(md["region"]) if md["region"] else screen.grab()
                 text = ocr.read(img)
@@ -92,8 +95,8 @@ class MapWorker(Worker):
             except Exception as e:  # noqa: BLE001
                 self.error(str(e))
                 continue
-            if not found or found.name == self.last:
-                self.pending = None
+            if not found or found.name == self.last or self.last is not None:
+                self.pending = None    # one map per match: kept until the match ends (TAB can still correct it)
                 continue
             n = self.pending[1] + 1 if self.pending and self.pending[0] == found.name else 1
             self.pending = (found.name, n)
@@ -212,6 +215,7 @@ class TabWorker(Worker):
         super().__init__(events, cfg)
         self.trigger = threading.Event()
         self.maps = maps
+        self.locked = False      # perks already read this match: only the map is read on later TABs
 
     def run(self) -> None:
         from .sources import Ocr, Screen
@@ -249,6 +253,15 @@ class TabWorker(Worker):
                 time.sleep(0.12)
             if not best or frame is None:
                 continue  # TAB pressed somewhere else (lobby, chat) - ignore quietly
+            if self.locked:
+                if ocr is not None:
+                    try:
+                        found = match_map(ocr.read(vision.crop(frame, regions["scoreboard_map"])), self.maps)
+                        if found:
+                            self.emit("map_tab", found)
+                    except Exception:  # noqa: BLE001
+                        pass
+                continue
             best = read_scoreboard(frame, regions, reader, ocr)  # names only on the best frame
             if ocr is not None:
                 try:
@@ -284,9 +297,9 @@ class TabWorker(Worker):
                     names.append("")
             pics = [vision.crop(frame, b) for b in pboxes]
             if sum(1 for x in names[1:] if x) >= 1:
-                self.emit("hud_rows", assign_to_hud(rows, names, pics))
+                self.emit("hud_rows_final", assign_to_hud(rows, names, pics))
                 return
-        self.emit("hud_rows", assign_to_hud(rows, [""] * len(boxes), pics))
+        self.emit("hud_rows_final", assign_to_hud(rows, [""] * len(boxes), pics))
 
 
 # ---------------- HUD assist ----------------

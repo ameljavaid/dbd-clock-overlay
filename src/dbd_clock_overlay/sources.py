@@ -90,6 +90,9 @@ def game_in_front() -> bool:
         hwnd = user32.GetForegroundWindow()
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        import os
+        if pid.value == os.getpid():
+            return True                  # the overlay's own menu counts as "in the game"
         h = kernel32.OpenProcess(0x1000, False, pid.value)       # PROCESS_QUERY_LIMITED_INFORMATION
         if not h:
             return True

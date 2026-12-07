@@ -141,7 +141,8 @@ class Overlay:
 
     def shown(self, name: str) -> bool:
         p = self.pcfg(name)
-        return (self.all_visible or self.menu_open) and p["enabled"] and p["visible"]
+        in_game = self.menu_open or self.state.get("game_front", True)    # hidden while you're in another app
+        return in_game and (self.all_visible or self.menu_open) and p["enabled"] and p["visible"]
 
     def next_layout(self) -> None:
         """Maps with more than one version (Coal Tower I/II, Badham I-V): step to the next one."""
