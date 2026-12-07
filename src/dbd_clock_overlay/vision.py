@@ -212,3 +212,16 @@ def hook_bar_fraction(img: np.ndarray) -> float:
         return 0.0
     c = img[..., :3].astype(np.int16)
     return float(((c[..., 0] > 60) & (c[..., 0] > c[..., 1] * 3) & (c[..., 0] > c[..., 2] * 3)).mean())
+
+
+def portrait_feature(img: np.ndarray, centre: float = 0.55, n: int = 12) -> np.ndarray:
+    """Small colour thumbnail of a character portrait's middle, z-scored. The same character's
+    portrait on the TAB screen and in the HUD scores high (hair and skin colours carry it)."""
+    if img is None or img.size == 0:
+        return np.zeros(n * n * 3, dtype=np.float32)
+    im = Image.fromarray(np.ascontiguousarray(img[..., :3]).astype(np.uint8))
+    W, H = im.size
+    m = (1 - centre) / 2
+    im = im.crop((int(W * m), int(H * m), int(W * (1 - m)), int(H * (1 - m)))).resize((n, n), Image.BILINEAR)
+    a = np.asarray(im, dtype=np.float32).reshape(-1)
+    return (a - a.mean()) / (a.std() + 1e-6)

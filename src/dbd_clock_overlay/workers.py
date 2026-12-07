@@ -16,6 +16,16 @@ from . import vision
 from .maps import MapInfo, app_dir, match_map, normalise
 
 
+def log(msg: str) -> None:
+    """Append a line to overlay.log next to the exe (for bug reports)."""
+    try:
+        from .maps import app_dir
+        with open(app_dir() / "overlay.log", "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def data_dir(name: str) -> Path:
     p = app_dir() / name
     p.mkdir(parents=True, exist_ok=True)
@@ -101,12 +111,13 @@ class PerkSlot:
     score: float = 0.0
 
 
-@dataclass
+@dataclass(eq=False)
 class PlayerRow:
     name: str            # player (account) name, e.g. "Arthyar ;0"
     perks: list[PerkSlot] = field(default_factory=list)
     character: str = ""
     is_you: bool = False
+    portrait: np.ndarray | None = None   # character portrait on the TAB screen, to match the HUD row
 
 
 class PerkReader:
@@ -149,13 +160,15 @@ def read_scoreboard(frame: np.ndarray, regions: dict, reader: PerkReader, ocr) -
                 player = player or f"Player {i + 1}"
             except Exception:  # noqa: BLE001
                 pass
-        rows.append(PlayerRow(player, slots, character, vision.is_own_row(vision.crop(frame, probe))))
+        pic = vision.crop(frame, probe)
+        rows.append(PlayerRow(player, slots, character, vision.is_own_row(pic), pic))
     return rows
 
 
-def assign_to_hud(rows: list[PlayerRow], hud_names: list[str]) -> list[PlayerRow | None]:
+def assign_to_hud(rows: list[PlayerRow], hud_names: list[str],
+                  hud_portraits: list[np.ndarray] | None = None) -> list[PlayerRow | None]:
     """Line up TAB rows with the HUD survivor list (row 0 of the HUD is you).
-    Uses names when OCR found them; otherwise keeps TAB order."""
+    Names first (when OCR read them), then the character portrait, then TAB order."""
     from .maps import normalise as n
 
     mates = [r for r in rows if not r.is_you]
@@ -167,10 +180,24 @@ def assign_to_hud(rows: list[PlayerRow], hud_names: list[str]) -> list[PlayerRow
         key = n(hud)
         for r in left:
             rk = n(r.name)
-            if rk and (rk in key or key in rk or key.split(" ")[0] == rk.split(" ")[0]):
+            if rk and not rk.startswith("player ") and (rk in key or key in rk or key.split(" ")[0] == rk.split(" ")[0]):
                 out[idx] = r
                 left.remove(r)
                 break
+    if hud_portraits and left:                    # same character art on the TAB screen and in the HUD
+        pairs = []
+        for idx in range(1, len(out)):
+            if out[idx] is not None or idx >= len(hud_portraits) or hud_portraits[idx] is None:
+                continue
+            a = vision.portrait_feature(hud_portraits[idx])
+            for r in left:
+                if r.portrait is not None and r.portrait.size:
+                    pairs.append((float(np.dot(a, vision.portrait_feature(r.portrait))) / a.size, idx, id(r), r))
+        for score, idx, _, r in sorted(pairs, key=lambda t: -t[0]):
+            if score < 0.55 or out[idx] is not None or r not in left:
+                continue
+            out[idx] = r
+            left.remove(r)
     for idx in range(1, len(out)):  # anything unmatched: fill in order
         if out[idx] is None and left:
             out[idx] = left.pop(0)
@@ -195,7 +222,8 @@ class TabWorker(Worker):
             return self.error(f"screen unavailable ({e})")
         try:
             ocr = Ocr()
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            log(f"OCR unavailable for TAB reads: {e!r}")
             ocr = None
         pcfg = self.cfg["panels"]["teammate_perks"]
         reader = PerkReader(pcfg["learn_unknown_icons"])
@@ -206,6 +234,9 @@ class TabWorker(Worker):
             self.trigger.clear()
             if self.paused.is_set():
                 continue
+            from .sources import game_in_front
+            if not game_in_front():
+                continue      # TAB pressed in another app (browser, Discord...) - not the game
             reader.reload()
             time.sleep(pcfg["read_delay_ms"] / 1000)
             best: list[PlayerRow] = []
@@ -235,11 +266,12 @@ class TabWorker(Worker):
             self.emit("role", "survivor" if you else "killer")
             if you:
                 self.emit("own_perks", you.perks)
-            if ocr is not None:
-                self._match_hud(screen, ocr, best)
+            self._match_hud(screen, ocr, best)
 
     def _match_hud(self, screen, ocr, rows: list[PlayerRow]) -> None:
         boxes = vision.stacked_boxes(self.cfg["regions"]["hud_names"])
+        pboxes = vision.stacked_boxes(self.cfg["regions"]["hud_portraits"])
+        pics = None
         for _ in range(12):  # wait for TAB to close, then read the HUD names
             if self.stop_flag.wait(0.7) or self.trigger.is_set():
                 return
@@ -247,13 +279,14 @@ class TabWorker(Worker):
             names = []
             for b in boxes:
                 try:
-                    names.append(ocr.read(vision.crop(frame, b)).strip().splitlines()[0])
+                    names.append(ocr.read(vision.crop(frame, b)).strip().splitlines()[0] if ocr else "")
                 except Exception:  # noqa: BLE001
                     names.append("")
+            pics = [vision.crop(frame, b) for b in pboxes]
             if sum(1 for x in names[1:] if x) >= 1:
-                self.emit("hud_rows", assign_to_hud(rows, names))
+                self.emit("hud_rows", assign_to_hud(rows, names, pics))
                 return
-        self.emit("hud_rows", assign_to_hud(rows, [""] * len(boxes)))
+        self.emit("hud_rows", assign_to_hud(rows, [""] * len(boxes), pics))
 
 
 # ---------------- HUD assist ----------------

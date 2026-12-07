@@ -54,10 +54,16 @@ class Ocr:
         from winrt.windows.graphics.imaging import BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap
         from winrt.windows.storage.streams import DataWriter
 
-        rgb = rgb[: self.max_dim, : self.max_dim]
         h, w = rgb.shape[:2]
         if h < 8 or w < 8:
             return ""
+        if h < 60:                                   # small UI text: enlarge so OCR can read it
+            from PIL import Image as _Im
+            k = min(3.0, 60 / h)
+            rgb = np.asarray(_Im.fromarray(np.ascontiguousarray(rgb[..., :3])).resize(
+                (int(w * k), int(h * k)), _Im.LANCZOS))
+        rgb = np.ascontiguousarray(rgb[: self.max_dim, : self.max_dim, :3])
+        h, w = rgb.shape[:2]
         bgra = np.empty((h, w, 4), dtype=np.uint8)
         bgra[..., :3] = rgb[..., ::-1]
         bgra[..., 3] = 255
@@ -67,6 +73,38 @@ class Ocr:
                                                      w, h, BitmapAlphaMode.PREMULTIPLIED)
         result = await self.engine.recognize_async(bmp)
         return "\n".join(line.text for line in result.lines)
+
+
+def game_in_front() -> bool:
+    """True when Dead by Daylight is the window in front (so TAB in other apps is ignored).
+    Off Windows (tests, demo) it always answers True."""
+    import sys
+
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+        hwnd = user32.GetForegroundWindow()
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        h = kernel32.OpenProcess(0x1000, False, pid.value)       # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return True
+        try:
+            buf = ctypes.create_unicode_buffer(520)
+            size = wintypes.DWORD(520)
+            ok = kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size))
+        finally:
+            kernel32.CloseHandle(h)
+        if not ok:
+            return True
+        exe = buf.value.rsplit("\\", 1)[-1].lower()
+        return exe.startswith("deadbydaylight")
+    except Exception:  # noqa: BLE001
+        return True
 
 
 class Loopback:
