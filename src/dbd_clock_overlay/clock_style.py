@@ -311,9 +311,13 @@ def render(lay: dict, width: int = 300, panel: bool = True, side_labels: bool = 
     return out.resize((int(width), int(height or width)), Image.LANCZOS)
 
 
-def render_floors(lays: list, width: int = 300, panel: bool = True) -> Image.Image:
-    """Two (or more) floors stacked, each labelled, so both stay readable. The panel grows taller."""
+def render_floors(lays: list, width: int = 300, panel: bool = True, layout: str = "stack") -> Image.Image:
+    """Two (or more) floors in the same square box as a one-floor map, each labelled.
+    layout "stack": one above the other. "diagonal": first floor top-left, second bottom-right, labels in
+    the empty corners - suits diamond-shaped maps (The Game)."""
     W = int(width)
+    if layout == "diagonal" and len(lays) == 2:
+        return _floors_diagonal(lays, W, panel)
     k = W / 300.0
     pad, lab_h, gap = 8 * k, 16 * k, 6 * k
     subs = []
@@ -340,6 +344,26 @@ def render_floors(lays: list, width: int = 300, panel: bool = True) -> Image.Ima
     return out
 
 
+def _floors_diagonal(lays: list, W: int, panel: bool) -> Image.Image:
+    k = W / 300.0
+    d = int(W * 0.62)
+    m = int(W * 0.02)
+    out = Image.new("RGBA", (W, W), (0, 0, 0, 120 if panel else 0))
+    dr = ImageDraw.Draw(out)
+    f = font(max(6, int(11 * k)))
+    spots = [((m, m), (W * 0.80, W * 0.10)), ((W - m - d, W - m - d), (W * 0.20, W * 0.90))]
+    for lay, (xy, lab_xy) in zip(lays, spots):
+        R, C = len(lay["grid"]), len(lay["grid"][0])
+        im = render(lay, W, panel=False, side_labels=False, height=max(1, int(W * R / C)))
+        im = im.crop(im.getbbox() or (0, 0, im.width, im.height))
+        sc = min(d / im.width, d / im.height)
+        im = im.resize((max(1, int(im.width * sc)), max(1, int(im.height * sc))), Image.LANCZOS)
+        out.alpha_composite(im, (int(xy[0] + (d - im.width) / 2), int(xy[1] + (d - im.height) / 2)))
+        dr.multiline_text(lab_xy, lay.get("label", "").replace(" ", "\n"), font=f, fill=WHITE, anchor="mm",
+                          align="center", stroke_width=max(1, int(k)), stroke_fill=INK)
+    return out
+
+
 def render_map(key: str, width: int = 300, panel: bool = True) -> Image.Image:
     from .callout_data import MAPS
     from .clock_layouts import OVERRIDES
@@ -359,7 +383,9 @@ def render_map(key: str, width: int = 300, panel: bool = True) -> Image.Image:
                 over[f] = [[e[0], *mv[e[0]], *e[3:]] if e[0] in mv else e for e in over[f]]
     if d.get("floors"):
         fo = over.get("floors", [{}] * len(d["floors"]))
-        return render_floors([build(f, o) for f, o in zip(d["floors"], fo)], width, panel)
+        from .clock_layouts import FLOOR_LAYOUT
+        return render_floors([build(f, o) for f, o in zip(d["floors"], fo)], width, panel,
+                             FLOOR_LAYOUT.get(key, "stack"))
     lay = build(d, over)
     lay["shack_indent"] = SHACK_INDENT.get(key)
     return render(lay, width, panel)

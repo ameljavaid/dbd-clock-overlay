@@ -79,3 +79,8 @@ NUDGE = {
     "Groaning Storehouse": {"7": (4.9, 13.0), "6": (6.6, 14.9)},
     "Badham Preschool II": {"7": (4.0, 10.9), "6": (7.9, 10.9), "5": (10.1, 11.4)},
 }
+
+# how two-floor maps share the box: "stack" (default) or "diagonal" (top-left / bottom-right)
+FLOOR_LAYOUT = {
+    "The Game": "diagonal",
+}
