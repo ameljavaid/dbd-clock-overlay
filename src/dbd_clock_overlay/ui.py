@@ -575,7 +575,9 @@ class Overlay:
         spec = self.cfg["regions"]["hud_portraits"]
         step = spec["row_step"] * self.H
         centre0 = (spec["first"][1] + spec["first"][3] / 2) * self.H
-        x, y = self._pos(name, (self.W * 0.165, centre0 + step))  # y = centre of teammate row 1
+        # level with the middle of the hook-stage marks beside each status icon (measured at 1080p:
+        # 9 px above the portrait centre), starting just right of those marks
+        x, y = self._pos(name, (self.W * 0.128, centre0 + step - self.H * 0.0085))
         tag = self._tag(name)
         drawn = False
         for idx, row in enumerate(hud_rows):

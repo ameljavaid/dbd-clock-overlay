@@ -142,3 +142,42 @@ def test_callout_maps_render_and_are_complete():
     img = render.render_callout_map("Wreckers' Yard", 300)
     assert img.size == (300, 300)
     assert render.render_callout_map("Not A Map", 300).size == (1, 1)
+
+
+def test_callout_variant_tag_and_floors():
+    from dbd_clock_overlay import render as r, callout_data
+    im = r.render_callout_map("Suffocation Pit", 300, variant=1)
+    assert im.size == (300, 300)
+    base = callout_data.MAPS["Gas Heaven"]
+    callout_data.MAPS["__floors_test__"] = dict(base, floors=[dict(base, label="UPPER"), dict(base, label="LOWER")])
+    try:
+        im = r.render_callout_map("__floors_test__", 300)
+        assert im.width == 300 and im.height > 300 and im.getbbox()     # two floors stack, panel grows taller
+    finally:
+        del callout_data.MAPS["__floors_test__"]
+
+
+def test_every_callout_map_has_twelve_slots_and_renders():
+    from dbd_clock_overlay import render as r, callout_data as cd
+    for name, d in cd.MAPS.items():
+        floors = d.get("floors") or [d]
+        for f in floors:
+            nums = [n[0] for n in f["numbers"]]
+            assert len(nums) == len(set(nums)), name
+            assert set(nums) <= {str(i) for i in range(1, 13)}, name
+        im = r.render_callout_map(name, 300)
+        assert im.width == 300 and im.getbbox(), name
+
+
+def test_clock_style_rules():
+    from dbd_clock_overlay import clock_style as cs
+    from dbd_clock_overlay.callout_data import MAPS
+    lay = cs.build(MAPS["Badham Preschool II"])
+    hop = [b for b in lay["boxes"] if b[0] == "2S/HOP"]
+    assert hop and all(sorted((round(b[3] - b[1], 2), round(b[4] - b[2], 2))) == [1.9, 2.6] for b in hop)
+    shack = next(b for b in lay["boxes"] if b[0] == "S")
+    assert round(shack[3] - shack[1], 2) == 1.5
+    wy = cs.build(MAPS["Wreckers' Yard"])                  # not a long vertical map: no TOP MID / BOT MID
+    assert not any(w[0] in ("TOP MID", "BOT MID") for w in wy["words"])
+    for key in MAPS:
+        assert cs.render_map(key, 120).getbbox(), key

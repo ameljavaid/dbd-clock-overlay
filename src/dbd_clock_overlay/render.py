@@ -35,8 +35,27 @@ THEME = {
 
 # ---------- fonts ----------
 
+_FONT_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "fonts"
+
+
+@lru_cache(maxsize=64)
+def map_font(size: int) -> ImageFont.FreeTypeFont:
+    """Montserrat ExtraBold (bundled, SIL Open Font Licence): bold, plain, modern - the callout map's numbers and labels."""
+    try:
+        return ImageFont.truetype(str(_FONT_DIR / "Montserrat-ExtraBold.ttf"), size)
+    except OSError:
+        from .clock_style import font as embedded
+        return embedded(size)
+
+
 @lru_cache(maxsize=64)
 def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
+    """Inter Display (bundled, SIL Open Font Licence): clean modern figures that look the same on
+    every PC. Falls back to the system font if the bundled file is missing."""
+    try:
+        return ImageFont.truetype(str(_FONT_DIR / ("InterDisplay-Bold.otf" if bold else "InterDisplay-SemiBold.otf")), size)
+    except OSError:
+        pass
     names = (["segoeuib.ttf", "seguisb.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"] if bold
              else ["segoeui.ttf", "arial.ttf", "DejaVuSans.ttf"])
     for n in names:
@@ -546,15 +565,65 @@ def clean_perk_icon(rgb, size: int = 32) -> Image.Image:
     return out.resize((size, size), Image.LANCZOS)
 
 
+def _fit_perk_diamond(a: np.ndarray) -> tuple[float, float, float, float]:
+    """Find the perk's diamond in a screen crop: centre, the radius out to the outer edge of its black
+    rim, and the radius of the coloured face. In diamond coordinates (u = x + y, v = x - y) the perk
+    is a square, so its four edges are just the extents of the perk's pixels (rim + face), taken from
+    the one connected shape in the middle of the crop. Rank pips (bright) and the background (mid grey)
+    are not part of it."""
+    from scipy import ndimage
+    f = a.astype(np.int16)
+    h, w = f.shape[:2]
+    lum = f.mean(2)
+    bg = np.median(np.r_[lum[0], lum[-1], lum[:, 0], lum[:, -1]])
+    sat = f.max(2) - f.min(2)
+    face = sat > 18
+    rim = lum < min(22, bg - 14)                       # the rim is near-black; the drop shadow and background are not
+    body = ndimage.binary_fill_holes(ndimage.binary_closing(rim, iterations=1))
+    lab, n = ndimage.label(body)
+    if not n:
+        raise ValueError("no perk found")
+    sizes = ndimage.sum(body, lab, range(1, n + 1))
+    keep = lab == (1 + int(np.argmax(sizes)))
+    ys, xs = np.nonzero(keep)
+    u, v = xs + ys + 1.0, xs - ys + 0.0
+    u0, u1 = np.percentile(u, [0.4, 99.6])
+    v0, v1 = np.percentile(v, [0.4, 99.6])
+    uc, vc = (u0 + u1) / 2, (v0 + v1) / 2
+    r = (u1 - u0 + v1 - v0) / 4 + 0.5                  # same size both ways: the rim comes out even all round
+    cx, cy = (uc + vc) / 2 + 0.5, (uc - vc) / 2
+    fy, fx = np.nonzero(face & keep)
+    if len(fx) > 30:
+        fu, fv = fx + fy + 1.0, fx - fy + 0.0
+        rf = min(r - 0.8, (np.percentile(fu, 99) - np.percentile(fu, 1) + np.percentile(fv, 99) - np.percentile(fv, 1)) / 4)
+    else:
+        rf = r * 0.88
+    return cx, cy, r, rf
+
+
 def perk_icon(rgb, size: int = 30) -> Image.Image:
-    """The perk exactly as read from the player's screen, cut to its diamond so nothing
-    around it (frames, background, rank pips) shows. No box, no strip."""
-    im = Image.fromarray(np.asarray(rgb)[..., :3].astype(np.uint8)).convert("RGBA")
-    S = 4 * size
-    im = im.resize((S, S), Image.LANCZOS)
+    """The perk exactly as read from the player's screen, cut tight to the outer edge of its black
+    outline, so no background, frame or rank pips show around it. No box, no strip."""
+    a = np.asarray(rgb)[..., :3].astype(np.uint8)
+    h, w = a.shape[:2]
+    try:
+        cx, cy, r, rf = _fit_perk_diamond(a)
+        # the rim is plain black in game: paint over rank pips / glare that cross it
+        yy, xx = np.mgrid[0:h, 0:w]
+        rim = (np.abs(xx + 0.5 - cx) + np.abs(yy + 0.5 - cy)) > rf + 0.3
+        a = a.copy()
+        a[rim & (a.astype(np.int16).mean(2) > 40)] = (14, 12, 16)
+    except Exception:  # noqa: BLE001
+        cx, cy, r = w / 2, h / 2, min(w, h) * 0.47
+    # square crop round the diamond, so the output is centred whatever the crop was
+    side = 2 * r + 2
+    box = (cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2)
+    S = 6 * size
+    im = Image.fromarray(a).convert("RGBA").transform((S, S), Image.EXTENT, box, Image.BICUBIC)
     m = Image.new("L", (S, S), 0)
-    c, r = S / 2, S * 0.47
-    ImageDraw.Draw(m).polygon([(c, c - r), (c + r, c), (c, c + r), (c - r, c)], fill=255)
+    k = S / side
+    c, rr = S / 2, (r - 0.35) * k                         # a hair inside the rim's outer edge: no grey halo
+    ImageDraw.Draw(m).polygon([(c, c - rr), (c + rr, c), (c, c + rr), (c - rr, c)], fill=255)
     im.putalpha(m)
     return im.resize((size, size), Image.LANCZOS)
 
@@ -572,7 +641,8 @@ def callout_variants(name: str | None) -> list[str]:
         return []
     maps = _callout_maps()
     out = [k for k in maps if k == name]
-    out += sorted(k for k in maps if k.startswith(name + " ") and k[len(name) + 1:] in ("I", "II", "III", "IV", "V"))
+    out += sorted(k for k in maps if k.startswith(name + " ") and k[len(name) + 1:] in ("I", "II", "III", "IV", "V",
+                                                                                         "East Wing", "West Wing"))
     return out
 
 
@@ -584,23 +654,74 @@ def callout_key(name: str | None, variant: int = 0) -> str | None:
 CALLOUT_BOX = 300        # the layouts are designed at this size; everything scales from it
 
 
+ROMAN = ("I", "II", "III", "IV", "V")
+
+
 def render_callout_map(name: str | None, width: int = 300, variant: int = 0, show_box: bool = True,
                        show_buildings: bool | None = None) -> Image.Image:
     """The corner map: a faint square panel, the map's shape scaled to fill it (soft outline, thin on
-    straights, a touch heavier on bends) and the clock numbers. Returns a 1x1 image for unknown maps."""
+    straights, a touch heavier on bends) and the clock numbers. Maps with more than one layout get a small
+    'I / II' tag (Shift+0 steps through them); maps with two floors show both floors, each labelled.
+    Returns a 1x1 image for unknown maps."""
     from . import callout_data
     key = callout_key(name, variant)
     if not key:
         return Image.new("RGBA", (1, 1), (0, 0, 0, 0))
-    d = callout_data.MAPS[key]
-    if show_buildings is None:
-        show_buildings = getattr(callout_data, "SHOW_BUILDINGS", False)
+    from . import clock_style
+    img = clock_style.render_map(key, width, panel=show_box)        # Amel's style (v2)
+    n = len(callout_variants(name))
+    if n > 1:
+        _variant_tag(img, ROMAN[variant % n] + " / " + ROMAN[n - 1], width / CALLOUT_BOX)
+    return img
+
+
+def _variant_tag(img: Image.Image, text: str, k: float) -> None:
+    """Small 'II / III' pill in the panel's top-left corner, so it's clear which layout is showing."""
+    dr = ImageDraw.Draw(img)
+    f = map_font(max(7, int(10 * k)))
+    w = dr.textlength(text, font=f)
+    x0, y0 = 9 * k, 8 * k
+    dr.rounded_rectangle((x0, y0, x0 + w + 14 * k, y0 + 19 * k), radius=9 * k, fill=(0, 0, 0, 120),
+                         outline=(255, 255, 255, 110), width=max(1, int(k)))
+    dr.text((x0 + 7 * k + w / 2, y0 + 9.5 * k), text, fill=(255, 255, 255, 230), font=f, anchor="mm")
+
+
+def _render_floors(floors: list, width: int, show_box: bool, show_buildings: bool) -> Image.Image:
+    """Two (or more) floors, one under the other, each at the full width of the corner box with its label
+    above it - so both floors stay readable. The panel grows taller to fit."""
+    W = int(width)
+    k = W / CALLOUT_BOX
+    pad, lab_h, gap = 10 * k, 14 * k, 6 * k
+    subs = []
+    for fl in floors:
+        im = _render_callout(fl, W, False, show_buildings, side_labels=False)
+        bb = im.getbbox() or (0, 0, W, W)
+        sub = im.crop(bb)
+        sc = min((W - 2 * pad) / sub.width, (W * 0.92) / sub.height)
+        subs.append((fl.get("label", ""), sub.resize((max(1, int(sub.width * sc)), max(1, int(sub.height * sc))), Image.LANCZOS)))
+    H = int(pad * 2 + sum(lab_h + s.height for _, s in subs) + gap * (len(subs) - 1))
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(out)
+    if show_box:
+        dr.rounded_rectangle((1, 1, W - 1, H - 1), radius=10 * k, fill=(0, 0, 0, 36), outline=(255, 255, 255, 70),
+                             width=max(1, int(k)))
+    lab_f = map_font(max(6, int(10 * k)))
+    y = pad
+    for label, s_ in subs:
+        dr.text((W / 2, y + lab_h / 2), label, fill=(255, 255, 255, 210), font=lab_f, anchor="mm")
+        y += lab_h
+        out.alpha_composite(s_, (int((W - s_.width) / 2), int(y)))
+        y += s_.height + gap
+    return out
+
+
+def _render_callout(d: dict, width: int, show_box: bool, show_buildings: bool, side_labels: bool = True) -> Image.Image:
     g = d["grid"]
     rows, cols = len(g), len(g[0])
     k = width / CALLOUT_BOX
     S = 2            # supersampling: enough for clean edges, quick enough to redraw on a map change
     Wd = Hd = int(width) * S
-    t = (CALLOUT_BOX - 20) * k * S / max(cols, rows)
+    t = (CALLOUT_BOX - 42) / max(cols, rows) * k * S   # margin all round holds TOP / RIGHT / BOTTOM / LEFT
     ox, oy = (Wd - cols * t) / 2, (Hd - rows * t) / 2
     px = lambda x, y: (ox + x * t, oy + y * t)  # noqa: E731
     hard = Image.new("L", (Wd, Hd), 0)
@@ -625,22 +746,86 @@ def render_callout_map(name: str | None, width: int = 300, variant: int = 0, sho
     thick = np.asarray(mask.filter(ImageFilter.MaxFilter(int(4.4 * u) | 1))).astype(np.int16) - ma
     edge = np.clip(np.maximum(thin, thick * np.clip(bend * 1.3, 0, 1)), 0, 255).astype(np.uint8)
     big.paste(Image.new("RGBA", (Wd, Hd), (255, 255, 255, 255)), (0, 0), Image.fromarray(edge))
+    if d.get("walls"):                # indoor maps: the walls inside, soft lines like the outline
+        wl = Image.new("L", (Wd, Hd), 0)
+        wd = ImageDraw.Draw(wl)
+        for line in d["walls"]:
+            pts = [px(line[i], line[i + 1]) for i in range(0, len(line) - 1, 2)]
+            if len(pts) >= 2:
+                wd.line(pts, fill=255, width=max(1, int(2.0 * u)), joint="curve")
+                for p_ in (pts[0], pts[-1]):
+                    r_ = u * 1.0
+                    wd.ellipse((p_[0] - r_, p_[1] - r_, p_[0] + r_, p_[1] + r_), fill=255)
+        wl = Image.fromarray((np.asarray(wl).astype(np.uint16) * (np.asarray(mask.filter(ImageFilter.MaxFilter(3))) > 127) * 0.8)
+                             .astype(np.uint8))
+        big.paste(Image.new("RGBA", (Wd, Hd), (255, 255, 255, 255)), (0, 0), wl)
+    if d.get("cells"):                # faint callout grid inside the map (one number per square)
+        cw_, ch_ = d["cells"]
+        gl = Image.new("L", (Wd, Hd), 0)
+        gd = ImageDraw.Draw(gl)
+        for x in cw_:
+            gd.line([px(x, 0), px(x, rows)], fill=255, width=max(1, int(1.2 * u)))
+        for y in ch_:
+            gd.line([px(0, y), px(cols, y)], fill=255, width=max(1, int(1.2 * u)))
+        clip = mask
+        if d.get("band"):             # edge-map band: an inner border, and the grid only inside it
+            clip = mask.filter(ImageFilter.MinFilter(int(2 * d["band"] * t) | 1))
+            ring = np.asarray(clip.filter(ImageFilter.MaxFilter(int(1.6 * u) | 1))).astype(np.int16) - np.asarray(clip)
+            big.paste(Image.new("RGBA", (Wd, Hd), (255, 255, 255, 255)), (0, 0),
+                      Image.fromarray((np.clip(ring, 0, 255) * 0.38).astype(np.uint8)))
+        gl = Image.fromarray((np.asarray(gl).astype(np.uint16) * (np.asarray(clip) > 127) * 0.2).astype(np.uint8))
+        big.paste(Image.new("RGBA", (Wd, Hd), (255, 255, 255, 255)), (0, 0), gl)
     dr = ImageDraw.Draw(big)
-    num_f = font(max(6, int(19 * u)), True)
-    word_f = font(max(5, int(9.5 * u)), True)
+    num_f = map_font(max(6, int(17 * u)))
+    word_f = map_font(max(5, int(8.5 * u)))
     if show_buildings:              # Main, Shack and other landmarks: one soft square each, all the same size
         for kind, c0, r0, c1, r1 in d["buildings"]:
             x0, y0 = px(c0, r0)
             x1, y1 = px(c1, r1)
             dr.rounded_rectangle((x0, y0, x1, y1), radius=(x1 - x0) * 0.24, fill=MINI["box"], outline=MINI["box_line"],
                                  width=max(1, int(1.6 * u)))
+            if kind == "M" and (x1 - x0) > 2.9 * t:     # a big Main box has room for the word
+                kind = "MAIN"
             n = len(kind)
-            size = 21 * u if n == 1 else 14 * u if n == 2 else (x1 - x0) * 0.84 / (0.62 * n)
-            dr.text(((x0 + x1) / 2, (y0 + y1) / 2), kind, fill=MINI["text"], font=font(max(5, int(size)), True), anchor="mm")
+            size = 18 * u if n == 1 else 12 * u if n == 2 else 12 * u if kind == "MAIN" else (x1 - x0) * 0.84 / (0.62 * n)
+            dr.text(((x0 + x1) / 2, (y0 + y1) / 2), kind, fill=MINI["text"], font=map_font(max(5, int(size))), anchor="mm")
+    # TOP / RIGHT / BOTTOM / LEFT, each centred in the gap between the panel's edge and the map
+    side_f = map_font(max(5, int(7.5 * u)))
+    side_col = (255, 255, 255, 165)
+    mk = np.asarray(mask) > 127
+    col = np.nonzero(mk.any(axis=1))[0]        # the map's top-most / bottom-most line anywhere
+    row = np.nonzero(mk.any(axis=0))[0]        # and its left-most / right-most line
+    top_, bot_ = (col.min(), col.max()) if len(col) else (oy, Hd - oy)
+    left_, right_ = (row.min(), row.max()) if len(row) else (ox, Wd - ox)
+    if side_labels:
+        dr.text((Wd / 2, (u + top_) / 2), "TOP", fill=side_col, font=side_f, anchor="mm")
+        dr.text((Wd / 2, (Hd - u + bot_) / 2), "BOTTOM", fill=side_col, font=side_f, anchor="mm")
+    for word, cx_, ang in (("LEFT", (u + left_) / 2, 90), ("RIGHT", (Wd - u + right_) / 2, -90)) if side_labels else ():
+        tw = int(dr.textlength(word, font=side_f)) + 8
+        th = int(side_f.size * 1.6)
+        lab = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+        ImageDraw.Draw(lab).text((tw / 2, th / 2), word, fill=side_col, font=side_f, anchor="mm")
+        lab = lab.rotate(ang, expand=True, resample=Image.BICUBIC)
+        big.alpha_composite(lab, (int(cx_ - lab.width / 2), int(Hd / 2 - lab.height / 2)))
+    dr = ImageDraw.Draw(big)
+    halo = dict(stroke_width=max(1, int(2.2 * u)), stroke_fill=(12, 12, 14, 255)) if d.get("walls") else {}
+    room_f = map_font(max(5, int(6.5 * u)))
+    for txt, x, y in d.get("rooms", []):     # room names on indoor maps, small and quiet
+        dr.multiline_text(px(x, y), txt.replace(" ", "\n") if len(txt) > 9 else txt, fill=(255, 255, 255, 120),
+                          font=room_f, anchor="mm", align="center", spacing=0)
+    big_f = map_font(max(6, int(20 * u)))
+    for txt, x, y in d.get("marks", []):     # big letters on indoor maps (M for the main hall)
+        dr.text(px(x, y), txt, fill=MINI["text"], font=big_f, anchor="mm", **halo)
+    door_f = map_font(max(5, int(6.2 * u)))
     for txt, x, y in d["words"]:
         if txt in ("S", "M") and not show_buildings:
             continue
-        dr.text(px(x, y), txt, fill=MINI["text"], font=word_f, anchor="mm")
+        if d.get("walls") and " " in txt:      # indoor place names (MAIN DOOR): small, one word per line
+            dr.multiline_text(px(x, y), txt.replace(" ", "\n"), fill=MINI["text"], font=door_f, anchor="mm",
+                              align="center", spacing=0, **halo)
+            continue
+        f_ = door_f if d.get("walls") else word_f
+        dr.text(px(x, y), txt, fill=MINI["text"], font=f_, anchor="mm", **halo)
     for txt, x, y in d["numbers"]:
-        dr.text(px(x, y), txt, fill=MINI["text"], font=num_f, anchor="mm")
+        dr.text(px(x, y), txt, fill=MINI["text"], font=num_f, anchor="mm", **halo)
     return big.resize((int(width), int(width)), Image.LANCZOS)
